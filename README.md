@@ -1,16 +1,17 @@
-# phplang
+# gettext
 
-Read the translation data of a PHP application from Go, and format it the way
-PHP does. Useful when a Go service shares translations with a PHP one.
+Read gettext `.po` and `.mo` files from Go the way a PHP application reads them,
+plus PHP language files and PHP-style formatting. Useful when a Go service
+shares translations with a PHP one.
 
 ```go
-catalog := phplang.ParsePO(content) // or phplang.ParseMO(content)
+catalog := gettext.ParsePO(content) // or gettext.ParseMO(content)
 text, ok := catalog.Get("Hello")
 many, ok := catalog.Plural("%d file", 3)
 
-line, err := phplang.Vsprintf("%2$s has %1$d files", 3, "Ana")
+line, err := gettext.Vsprintf("%2$s has %1$d files", 3, "Ana")
 
-files := phplang.NewLangFiles("resources/lang")
+files := gettext.NewLangFiles("resources/lang")
 greeting := files.Trans("de", "messages.welcome", map[string]string{"name": "Ana"})
 ```
 

@@ -1,4 +1,4 @@
-module github.com/lavluda/phplang
+module github.com/lavluda/gettext
 
 go 1.27
 

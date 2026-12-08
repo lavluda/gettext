@@ -1,4 +1,4 @@
-package phplang
+package gettext
 
 import (
 	"errors"
