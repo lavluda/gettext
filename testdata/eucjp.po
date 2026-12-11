@@ -1,0 +1,5 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=EUC-JP\n"
+
+msgid "Japanese"
+msgstr "日本語の文章は、行の途中のどこでも折り返せることが多いので、長い翻訳は自動的に何行かに分けて書き出されます。"

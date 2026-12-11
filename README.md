@@ -1,37 +1,96 @@
 # gettext
 
-Read gettext `.po` and `.mo` files from Go the way a PHP application reads them,
-plus PHP language files and PHP-style formatting. Useful when a Go service
-shares translations with a PHP one.
+[![Go Reference](https://pkg.go.dev/badge/github.com/lavluda/gettext.svg)](https://pkg.go.dev/github.com/lavluda/gettext)
 
-```go
-catalog := gettext.ParsePO(content) // or gettext.ParseMO(content)
-text, ok := catalog.Get("Hello")
-many, ok := catalog.Plural("%d file", 3)
+GNU gettext for Go, without C: read, write and use `.po`, `.pot` and `.mo`
+files with the behaviour of GNU gettext 1.0.
 
-line, err := gettext.Vsprintf("%2$s has %1$d files", 3, "Ana")
-
-files := gettext.NewLangFiles("resources/lang")
-greeting := files.Trans("de", "messages.welcome", map[string]string{"name": "Ana"})
+```sh
+go get github.com/lavluda/gettext
 ```
 
-## What it follows
+## Translate
 
-- `.po` and `.mo` files are parsed like the Symfony translation loaders, with
-  their quirks: fuzzy entries are skipped, missing plural forms become `-`, and
-  plural entries are also listed as `"singular|plural"`.
-- `Trans` reads `<root>/<locale>/<file>.php`, falls back to `en`, and replaces
-  `:name`, `:Name` and `:NAME` as Laravel does.
-- `Vsprintf` covers PHP's specifiers, argument numbers, flags, width and
-  precision, and returns an error where PHP throws.
+```go
+//go:embed locale
+var files embed.FS // locale/<language>/LC_MESSAGES/app.mo (or app.po)
+
+locale, err := fs.Sub(files, "locale")
+bundle := gettext.NewBundle(locale)
+
+t, err := bundle.Translator("app", "de_AT", "en") // most wanted first
+t.Gettext("Hello")
+t.PGettext("menu", "Open")
+fmt.Printf(t.NGettext("%d file", "%d files", n), n)
+```
+
+A command line program can take the languages from the environment:
+`gettext.LanguagesFromEnv(os.Getenv)`.
+
+## Work with files
+
+```go
+file, err := gettext.ParsePO(data) // or gettext.ParseMO(data)
+for _, e := range file.Entries {
+	fmt.Println(e.ID, e.Str, e.IsFuzzy())
+}
+problems := file.Check() // newlines and plural forms, as msgfmt -c does
+err = file.WritePO(out)  // the layout of msgcat
+err = file.WriteMO(out)  // the bytes of msgfmt
+```
+
+## Compatibility with GNU gettext 1.0
+
+- **Reading PO**: contexts, plurals, all comment kinds, `#,` and `#=` flags,
+  previous and obsolete entries, domains. Malformed files that msgcat rejects
+  are rejected.
+- **Writing PO**: the line wrapping (Unicode 17 line breaking, wide characters
+  included), comment order and escapes of msgcat.
+- **MO**: reads both byte orders and the revisions 0.0, 0.1 and 1.x, including
+  platform dependent strings. Writes the same bytes as msgfmt, hash table
+  included.
+- **Lookup**: plural rules, contexts and the language fallback of the runtime
+  library on Linux.
+- **Charsets**: files in other encodings are converted to UTF-8.
 
 ## Limits
 
-- Language files are not executed. Only literal strings in arrays and `$lang`
-  assignments are read; other values are skipped.
-- Plural expressions are compiled by
-  [gotext](https://github.com/leonelquinteros/gotext). They may use `n`,
-  integers, `%`, comparisons, `&&`, `||`, `?:` and parentheses. With any other
-  header the catalog uses the English rule.
+- No `xgettext` or `msgmerge`: it does not extract messages from source code or
+  merge a template into a translation.
+- `Check` does not verify format strings such as `c-format`.
+- `WriteMO` does not compile C platform macros such as `%<PRIu64>`.
+- The charsets EUC-TW, JOHAB, VISCII, GEORGIAN-PS, KOI8-T and BIG5-HKSCS are not
+  supported.
+- Written files are always UTF-8.
+- Flags that msgcat does not know are kept, where msgcat 1.0 drops them.
+- For a file without any translation, `WriteMO` writes an empty catalog, where
+  msgfmt writes no file.
+- `LanguagesFromEnv` follows Linux. GNU gettext on macOS also reads the system
+  language settings.
 
-Requires Go 1.27 or later.
+## PHP applications
+
+The package [`github.com/lavluda/gettext/php`](https://pkg.go.dev/github.com/lavluda/gettext/php)
+reads translations the way a PHP application does, for a Go service that shares
+them with a PHP one.
+
+```go
+catalog := php.ParsePO(content) // as Symfony's loader does, quirks included
+text, ok := catalog.Get("Hello")
+
+line, err := php.Vsprintf("%2$s has %1$d files", 3, "Ana")
+
+files := php.NewLangFiles("resources/lang")
+greeting := files.Trans("de", "messages.welcome", map[string]string{"name": "Ana"})
+```
+
+Language files are not executed: only literal strings are read.
+
+## Development
+
+`go test ./...` compares with files made by the GNU tools;
+`testdata/generate.sh` makes them again.
+
+Requires Go 1.24 or later. MIT license. The line breaking tables come from the
+Unicode Character Database, under the
+[Unicode license](internal/linebreak/UNICODE-LICENSE.txt).

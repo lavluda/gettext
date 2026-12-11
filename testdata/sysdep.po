@@ -1,0 +1,15 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+#, c-format
+msgid "size %<PRIu64> bytes"
+msgstr "taille %<PRIu64> octets"
+
+#, c-format
+msgid "%<PRId32> item"
+msgid_plural "%<PRId32> items"
+msgstr[0] "%<PRId32> article"
+msgstr[1] "%<PRId32> articles"
+
+msgid "plain"
+msgstr "simple"

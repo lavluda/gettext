@@ -1,4 +1,4 @@
-package gettext
+package php
 
 import (
 	"os"

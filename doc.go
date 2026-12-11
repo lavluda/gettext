@@ -1,10 +1,11 @@
-// Package gettext reads gettext files and the other translation data of a PHP
-// application, and formats text the way PHP does:
+// Package gettext reads, writes and uses GNU gettext translation files, with
+// the behaviour of GNU gettext 1.0.
 //
-//   - gettext .po and .mo catalogs, parsed like Symfony's translation loaders
-//   - PHP language files, both "return [...]" and "$lang['key'] = 'value';"
-//   - Laravel :placeholder replacement
-//   - PHP's vsprintf
+//   - ParsePO and ParseMO read PO, POT and MO files into a File.
+//   - File.WritePO and File.WriteMO write them as msgcat and msgfmt do.
+//   - File.Catalog translates like gettext, ngettext, pgettext and npgettext.
+//   - Bundle loads <locale>/LC_MESSAGES/<domain>.mo and falls back through the
+//     preferred languages.
 //
-// PHP code is never executed: only string literals are read from language files.
+// The subpackage php reads translations the way a PHP application does.
 package gettext

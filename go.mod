@@ -1,5 +1,5 @@
 module github.com/lavluda/gettext
 
-go 1.27
+go 1.24
 
-require github.com/leonelquinteros/gotext v1.8.0
+require golang.org/x/text v0.28.0

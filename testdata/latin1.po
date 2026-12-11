@@ -1,0 +1,13 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=ISO-8859-1\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+# Commentaire accentué
+msgid "Summer"
+msgstr "été"
+
+msgid "%d window"
+msgid_plural "%d windows"
+msgstr[0] "%d fenêtre"
+msgstr[1] "%d fenêtres"

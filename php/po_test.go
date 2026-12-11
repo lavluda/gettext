@@ -1,4 +1,4 @@
-package gettext
+package php
 
 import (
 	"bytes"
@@ -166,5 +166,14 @@ func TestParseMOBothByteOrdersAndDropsEmptyValues(t *testing.T) {
 	}
 	if _, ok := ParseMO(make([]byte, 32)); ok {
 		t.Fatal("expected bad magic MO to fail")
+	}
+}
+
+// Unlike GNU gettext, a result past the declared forms selects the last one.
+func TestPluralPastDeclaredForms(t *testing.T) {
+	c := ParsePO([]byte("msgid \"\"\nmsgstr \"Plural-Forms: nplurals=2; plural=n;\\n\"\n\n" +
+		"msgid \"a\"\nmsgid_plural \"as\"\nmsgstr[0] \"zero\"\nmsgstr[1] \"one\"\nmsgstr[2] \"two\"\n"))
+	if got, ok := c.Plural("a", 7); !ok || got != "one" {
+		t.Errorf("got %q, %v", got, ok)
 	}
 }

@@ -1,0 +1,93 @@
+# Invented messages that exercise the layout of PO files.
+#
+# A second translator comment.
+msgid ""
+msgstr ""
+"Project-Id-Version: demo 1.0\n"
+"Report-Msgid-Bugs-To: bugs@example.org\n"
+"POT-Creation-Date: 2026-01-01 00:00+0000\n"
+"PO-Revision-Date: 2026-01-02 00:00+0000\n"
+"Last-Translator: A Translator <translator@example.org>\n"
+"Language-Team: Example\n"
+"Language: pl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+# translator note
+#. extracted note
+#: src/app.go:12 src/app.go:48 src/a/very/long/directory/name/that/goes/on/file.go:1234
+#: src/another/very/long/directory/name/that/goes/on/and/on/file.go:99 b:1
+#, c-format
+msgid "Open %s"
+msgstr "Otwórz %s"
+
+#: ⁨dir with spaces/file name.go⁩:3 plain.go
+msgid "Spaces in a file name"
+msgstr ""
+
+#, no-wrap, c-format, fuzzy, range: 0..10
+#| msgctxt "old context"
+#| msgid "old text"
+#| msgid_plural "old texts"
+msgctxt "menu"
+msgid "%d file"
+msgid_plural "%d files"
+msgstr[0] "%d plik"
+msgstr[1] "%d pliki"
+msgstr[2] "%d plików"
+
+#= fuzzy
+#, python-format
+msgid "Flag lines of both kinds"
+msgstr "Oba rodzaje"
+
+msgctxt ""
+msgid "empty context"
+msgstr "pusty kontekst"
+
+msgid "A long message that has to be wrapped because it does not fit on a single line of the file, not even without its keyword in front of it."
+msgstr "Zażółć gęślą jaźń — długa wiadomość, którą trzeba zawinąć, ponieważ nie mieści się w jednym wierszu pliku."
+
+msgid "This one is just long enough that it fits only without the keyword."
+msgstr ""
+
+msgid "two\nlines\n"
+msgstr "dwa\nwiersze\n"
+
+msgid "trailing newline only on a line that is itself long enough to need wrapping here\n"
+msgstr ""
+
+msgid "escapes: \" \\ \t \r \a \b \f \v \x41 \101"
+msgstr "znaki"
+
+msgid "averyveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryveryverylongword"
+msgstr "http://example.org/a/very/long/path/that/may/break/after/a/slash?and=a&long=query&more=1"
+
+msgid "Run the command with the option --verbose-output or -x to see [-1..1] values (see “%s” (§ 4.2))."
+msgstr "history [-c] [-d offset] [n] または history -anrw [filename] または history -ps arg"
+
+msgid "CJK wrapping"
+msgstr "漢字仮名交じり文は、単語の間に空白を入れずに書くため、行はほとんどどの文字の間でも折り返すことができます。「引用」も（括弧）も。"
+
+msgid "Other scripts"
+msgstr "ภาษาไทยไม่มีการเว้นวรรคระหว่างคำ العربية تكتب من اليمين إلى اليسار ወደ אחת ושתיים ۱۲۳۴۵ 한국어는 띄어쓰기를 합니다"
+
+msgid "Typography"
+msgstr "une phrase en français : « citation », puis un tiret – et des points… 50 % de 1 000 $ (environ) !"
+
+msgid "Middle dots and soft hyphens"
+msgstr "paral·lel col·lecció %s·%s ­begin end­ing x.<tag> a,<b> 12·34 and so on until it wraps twice"
+
+#~ msgid "obsolete"
+#~ msgstr "stare"
+
+#, fuzzy
+#~| msgid "older"
+#~ msgctxt "gone"
+#~ msgid "obsolete plural that is long enough to be wrapped on two lines of the output file"
+#~ msgid_plural "obsolete plurals"
+#~ msgstr[0] "a"
+#~ msgstr[1] "b"
+#~ msgstr[2] "c"

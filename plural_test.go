@@ -2,6 +2,7 @@ package gettext
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -55,22 +56,44 @@ func TestPluralRulePolishAndArabic(t *testing.T) {
 	}
 }
 
-func TestPluralRuleOneFormClampAndInvalid(t *testing.T) {
+func TestPluralRuleLimitsAndInvalid(t *testing.T) {
 	if got, want := selectForms(t, "nplurals=1; plural=0;", []uint64{0, 1, 7}), []int{0, 0, 0}; !slices.Equal(got, want) {
 		t.Fatalf("one form got %v, want %v", got, want)
 	}
-	// An index outside the declared forms is clamped.
-	if got, want := selectForms(t, "nplurals=2; plural=n;", []uint64{0, 1, 5, 1 << 40}), []int{0, 1, 1, 1}; !slices.Equal(got, want) {
-		t.Fatalf("clamp got %v, want %v", got, want)
+	// An index outside the declared forms selects form 0, as in libintl.
+	if got, want := selectForms(t, "nplurals=2; plural=n;", []uint64{0, 1, 5, 1 << 40}), []int{0, 1, 0, 0}; !slices.Equal(got, want) {
+		t.Fatalf("out of range got %v, want %v", got, want)
 	}
-	// Arithmetic other than % is not part of the supported expressions.
-	if _, ok := ParsePluralRule("nplurals=2; plural=(n/0);"); ok {
-		t.Fatal("expected division to fail")
+	// So does a division by zero.
+	if got, want := selectForms(t, "nplurals=2; plural=1/(n-1);", []uint64{1, 2}), []int{0, 1}; !slices.Equal(got, want) {
+		t.Fatalf("division by zero got %v, want %v", got, want)
 	}
 	if _, ok := ParsePluralRule("nplurals=2; plural=n n;"); ok {
 		t.Fatal("expected syntax error to fail")
 	}
 	if _, ok := ParsePluralRule("garbage"); ok {
 		t.Fatal("expected garbage header to fail")
+	}
+}
+
+func TestPluralRuleOperators(t *testing.T) {
+	for expression, want := range map[string][]int{
+		"n+1":         {1, 2, 3},
+		"n*2":         {0, 2, 4},
+		"(n+4)/2":     {2, 2, 3},
+		"!n":          {1, 0, 0},
+		"!!n":         {0, 1, 1},
+		"n>=1 && n<2": {0, 1, 0},
+		"n<=0 || n>1": {1, 0, 1},
+		"n==1?5:n+1":  {1, 5, 3},
+		"n-1 < 5":     {0, 1, 1}, // unsigned: 0-1 is very large
+	} {
+		got := selectForms(t, "nplurals=9; plural="+expression+";", []uint64{0, 1, 2})
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: got %v, want %v", expression, got, want)
+		}
+	}
+	if _, ok := ParsePluralRule("nplurals=2; plural=" + strings.Repeat("(", 5000) + "n;"); ok {
+		t.Error("an endless expression was accepted")
 	}
 }

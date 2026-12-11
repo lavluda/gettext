@@ -1,0 +1,7 @@
+msgid "default domain"
+msgstr "a"
+
+domain "other"
+
+msgid "other domain"
+msgstr "b"
