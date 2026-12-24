@@ -1,6 +1,11 @@
 # gettext
 
+[![CI](https://github.com/lavluda/gettext/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/lavluda/gettext/actions/workflows/test.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/lavluda/gettext.svg)](https://pkg.go.dev/github.com/lavluda/gettext)
+[![Version](https://img.shields.io/github/v/tag/lavluda/gettext?label=version&sort=semver)](https://github.com/lavluda/gettext/tags)
+[![Go version](https://img.shields.io/github/go-mod/go-version/lavluda/gettext)](https://github.com/lavluda/gettext/blob/main/go.mod)
+[![License](https://img.shields.io/github/license/lavluda/gettext)](https://github.com/lavluda/gettext/blob/main/LICENSE)
+[![Open issues](https://img.shields.io/github/issues/lavluda/gettext)](https://github.com/lavluda/gettext/issues)
 
 GNU gettext for Go, without C: read, write and use `.po`, `.pot` and `.mo`
 files with the behaviour of GNU gettext 1.0.
