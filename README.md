@@ -7,12 +7,19 @@
 [![License](https://img.shields.io/github/license/lavluda/gettext)](https://github.com/lavluda/gettext/blob/main/LICENSE)
 [![Open issues](https://img.shields.io/github/issues/lavluda/gettext)](https://github.com/lavluda/gettext/issues)
 
-GNU gettext for Go, without C: read, write and use `.po`, `.pot` and `.mo`
-files with the behaviour of GNU gettext 1.0.
+**GNU gettext for Go, without C.**
+
+[Install](#install) · [Translate](#translate) · [Work with files](#work-with-files) · [Compatibility with GNU gettext 1.0](#compatibility-with-gnu-gettext-10) · [Limits](#limits) · [PHP applications](#php-applications) · [License](#license)
+
+Read, write and use `.po`, `.pot` and `.mo` files with the behaviour of GNU gettext 1.0.
+
+## Install
 
 ```sh
 go get github.com/lavluda/gettext
 ```
+
+Requires Go 1.24 or later.
 
 ## Translate
 
@@ -96,6 +103,13 @@ Language files are not executed: only literal strings are read.
 `go test ./...` compares with files made by the GNU tools;
 `testdata/generate.sh` makes them again.
 
-Requires Go 1.24 or later. MIT license. The line breaking tables come from the
+## Contributing
+
+Bug reports and pull requests are welcome. For a large change, please
+[open an issue](https://github.com/lavluda/gettext/issues) first. Run `go test ./...` before you send a pull request.
+
+## License
+
+[MIT](https://github.com/lavluda/gettext/blob/main/LICENSE). The line breaking tables come from the
 Unicode Character Database, under the
 [Unicode license](internal/linebreak/UNICODE-LICENSE.txt).
