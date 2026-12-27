@@ -2,6 +2,7 @@ package php
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 )
@@ -88,7 +89,44 @@ func TestVsprintfFloatsLikePHP(t *testing.T) {
 	}
 }
 
+// The expectations were written by PHP 8.4.
+func TestVsprintfEdgeCasesLikePHP(t *testing.T) {
+	cases := []struct {
+		format string
+		arg    any
+		want   string
+	}{
+		{"%d", "9007199254740993", "9007199254740993"},
+		{"%d", "9223372036854775807", "9223372036854775807"},
+		{"%d", "9223372036854775808", "9223372036854775807"},
+		{"%d", 1e19, "-8446744073709551616"},
+		{"%.1f", "1e1000", "INF"},
+		{"%10f", math.Inf(-1), "-INF"},
+		{"%+e", math.NaN(), "NaN"},
+		{"%s", math.Copysign(0, -1), "-0"},
+		{"%g", 999999.5, "1.0e+6"},
+		{"%s", 99999999999999.9, "1.0E+14"},
+		{"%+x %1$+u", 42, "2a 42"},
+		{"%.f", 1.5, "1.500000"},
+		{"%.s", "text", "text"},
+		{"%.60f", 1, "1." + strings.Repeat("0", 53)},
+		{"%.2x", 42, ""},
+		{"%-07.1f", 42, "42.0000"},
+		{"%5%%1$d", 42, "%42"},
+	}
+	for _, tc := range cases {
+		if got := mustVsprintf(t, tc.format, tc.arg); got != tc.want {
+			t.Errorf("Vsprintf(%q, %v) = %q, want %q", tc.format, tc.arg, got, tc.want)
+		}
+	}
+}
+
 func TestVsprintfErrorsMatchPHP(t *testing.T) {
+	for _, format := range []string{"%99999999999999999999d", "%2147483648d", "%.2147483648f"} {
+		if _, err := Vsprintf(format, 1); !errors.Is(err, ErrNumberTooLarge) {
+			t.Errorf("%s: %v", format, err)
+		}
+	}
 	_, err := Vsprintf("%s %s", "a")
 	if !errors.Is(err, ErrMissingArguments) {
 		t.Fatalf("expected ErrMissingArguments, got %v", err)

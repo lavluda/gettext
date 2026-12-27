@@ -488,6 +488,8 @@ func ParseMO(data []byte) (*Catalog, bool) {
 	}
 
 	catalog := newCatalog()
+	// A hostile file can point many entries at the same long text.
+	budget := 4*len(data) + 1<<16
 	for i := 0; i < count; i++ {
 		idLen, ok1 := readU32(offsetIDs + i*8)
 		idOff, ok2 := readU32(offsetIDs + i*8 + 4)
@@ -498,6 +500,9 @@ func ParseMO(data []byte) (*Catalog, bool) {
 		}
 		if trLen < 1 {
 			continue
+		}
+		if budget -= idLen + trLen; budget < 0 {
+			return nil, false
 		}
 		if trOff < 0 || trOff+trLen > len(data) {
 			return nil, false

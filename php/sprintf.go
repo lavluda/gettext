@@ -14,6 +14,7 @@ var (
 	ErrUnknownSpecifier   = errors.New("unknown format specifier")
 	ErrTruncated          = errors.New("missing format specifier at end of string")
 	ErrZeroArgumentNumber = errors.New("argument number specifier must be greater than zero")
+	ErrNumberTooLarge     = errors.New("width and precision must be between 0 and 2147483647")
 )
 
 // Vsprintf implements PHP vsprintf.
@@ -91,7 +92,11 @@ func Vsprintf(format string, args ...any) (string, error) {
 			i++
 		}
 		if i > widthStart {
-			spec.width, _ = strconv.Atoi(string(runes[widthStart:i]))
+			width, err := strconv.ParseInt(string(runes[widthStart:i]), 10, 32)
+			if err != nil {
+				return "", ErrNumberTooLarge
+			}
+			spec.width = int(width)
 		}
 
 		// Precision.
@@ -101,9 +106,15 @@ func Vsprintf(format string, args ...any) (string, error) {
 			for i < len(runes) && isASCIIDigit(runes[i]) {
 				i++
 			}
-			p, _ := strconv.Atoi(string(runes[precStart:i]))
-			spec.hasPrecision = true
-			spec.precision = p
+			// Without digits, the default precision is used.
+			if i > precStart {
+				precision, err := strconv.ParseInt(string(runes[precStart:i]), 10, 32)
+				if err != nil {
+					return "", ErrNumberTooLarge
+				}
+				spec.hasPrecision = true
+				spec.precision = int(precision)
+			}
 		}
 
 		// Optional length modifier 'l'.
@@ -153,15 +164,18 @@ type formatSpec struct {
 	precision    int
 }
 
-func (s formatSpec) precOr(def int) int {
+// floatPrecision is at most 53, as in PHP.
+func (s formatSpec) floatPrecision() int {
 	if s.hasPrecision {
-		return s.precision
+		return min(s.precision, 53)
 	}
-	return def
+	return 6
 }
 
 func (s formatSpec) render(specifier rune, arg any, out *strings.Builder) error {
 	switch specifier {
+	case '%': // "%5%" uses up an argument, "%%" does not
+		out.WriteByte('%')
 	case 's':
 		text := argToString(arg)
 		if s.hasPrecision && s.precision < len(text) {
@@ -178,30 +192,31 @@ func (s formatSpec) render(specifier rune, arg any, out *strings.Builder) error 
 		}
 		s.pushNumber(out, digits, v < 0)
 	case 'u':
+		s.sign = false
 		s.pushNumber(out, strconv.FormatUint(uint64(argToInt(arg)), 10), false)
 	case 'x':
-		s.pushNumber(out, strconv.FormatUint(uint64(argToInt(arg)), 16), false)
+		s.pushBits(out, strconv.FormatUint(uint64(argToInt(arg)), 16))
 	case 'X':
-		s.pushNumber(out, strings.ToUpper(strconv.FormatUint(uint64(argToInt(arg)), 16)), false)
+		s.pushBits(out, strings.ToUpper(strconv.FormatUint(uint64(argToInt(arg)), 16)))
 	case 'o':
-		s.pushNumber(out, strconv.FormatUint(uint64(argToInt(arg)), 8), false)
+		s.pushBits(out, strconv.FormatUint(uint64(argToInt(arg)), 8))
 	case 'b':
-		s.pushNumber(out, strconv.FormatUint(uint64(argToInt(arg)), 2), false)
+		s.pushBits(out, strconv.FormatUint(uint64(argToInt(arg)), 2))
 	case 'c':
 		out.WriteRune(rune(byte(argToInt(arg) & 0xFF)))
 	case 'f', 'F':
 		v := argToFloat(arg)
-		text := strconv.FormatFloat(math.Abs(v), 'f', s.precOr(6), 64)
-		s.pushNumber(out, text, math.Signbit(v) && v != 0)
+		text := strconv.FormatFloat(math.Abs(v), 'f', s.floatPrecision(), 64)
+		s.pushFloat(out, v, text, v < 0)
 	case 'e', 'E':
 		v := argToFloat(arg)
-		text := exponentForm(math.Abs(v), s.precOr(6), specifier == 'E')
-		s.pushNumber(out, text, math.Signbit(v) && v != 0)
+		text := exponentForm(math.Abs(v), s.floatPrecision(), specifier == 'E')
+		s.pushFloat(out, v, text, v < 0)
 	case 'g', 'G', 'h', 'H':
 		v := argToFloat(arg)
 		upper := specifier == 'G' || specifier == 'H'
-		text := generalForm(math.Abs(v), s.precOr(6), upper)
-		s.pushNumber(out, text, math.Signbit(v) && v != 0)
+		text := generalForm(math.Abs(v), s.floatPrecision(), upper)
+		s.pushFloat(out, v, text, math.Signbit(v))
 	default:
 		return fmt.Errorf("%w: %%%c", ErrUnknownSpecifier, specifier)
 	}
@@ -209,22 +224,45 @@ func (s formatSpec) render(specifier rune, arg any, out *strings.Builder) error 
 }
 
 func (s formatSpec) pushNumber(out *strings.Builder, digits string, negative bool) {
-	var signed string
+	// PHP never pads a left-aligned integer with zeros.
+	if s.left && s.pad == '0' {
+		s.pad = ' '
+	}
+	s.pushSigned(out, digits, negative)
+}
+
+func (s formatSpec) pushSigned(out *strings.Builder, digits string, negative bool) {
 	switch {
 	case negative:
-		signed = "-" + digits
+		digits = "-" + digits
 	case s.sign:
-		signed = "+" + digits
-	default:
-		signed = digits
+		digits = "+" + digits
 	}
+	s.push(out, digits, negative || s.sign)
+}
 
-	// PHP never pads a left-aligned number with zeros.
-	spec := s
-	if spec.left && spec.pad == '0' {
-		spec.pad = ' '
+// pushFloat writes the digits of v, or the name of a special value, which PHP
+// does not pad.
+func (s formatSpec) pushFloat(out *strings.Builder, v float64, digits string, negative bool) {
+	switch {
+	case math.IsNaN(v):
+		out.WriteString("NaN")
+	case math.IsInf(v, 1):
+		out.WriteString("INF")
+	case math.IsInf(v, -1):
+		out.WriteString("-INF")
+	default:
+		s.pushSigned(out, digits, negative)
 	}
-	spec.push(out, signed, negative || s.sign)
+}
+
+// pushBits writes an unsigned number in base 2, 8 or 16. PHP writes no digits
+// at all when a precision is given.
+func (s formatSpec) pushBits(out *strings.Builder, digits string) {
+	if s.hasPrecision {
+		digits = ""
+	}
+	s.push(out, digits, false)
 }
 
 func (s formatSpec) push(out *strings.Builder, text string, hasSign bool) {
@@ -279,7 +317,9 @@ func generalForm(value float64, precision int, upper bool) string {
 	if precision < 1 {
 		precision = 1
 	}
-	exponent := int(math.Floor(math.Log10(value)))
+	// The exponent after rounding: 999999.5 is 1.0e+6 with six digits.
+	_, exponentText, _ := strings.Cut(strconv.FormatFloat(value, 'e', precision-1, 64), "e")
+	exponent, _ := strconv.Atoi(exponentText)
 	if exponent < -4 || exponent >= precision {
 		text := exponentForm(value, precision-1, upper)
 		marker := "e"
@@ -364,7 +404,7 @@ func floatToString(value float64) string {
 		return "-INF"
 	}
 	sign := ""
-	if math.Signbit(value) && value != 0 {
+	if math.Signbit(value) {
 		sign = "-"
 	}
 	return sign + generalForm(math.Abs(value), 14, true)
@@ -404,31 +444,46 @@ func argToInt(arg any) int64 {
 		}
 		return 0
 	case string:
-		num, isInt := numericPrefix(v)
-		if isInt {
-			return int64(num)
-		}
-		return floatToInt(num)
+		return textToInt(v)
 	case []byte:
-		num, isInt := numericPrefix(string(v))
-		if isInt {
-			return int64(num)
-		}
-		return floatToInt(num)
+		return textToInt(string(v))
 	default:
-		num, isInt := numericPrefix(fmt.Sprint(v))
-		if isInt {
-			return int64(num)
-		}
-		return floatToInt(num)
+		return textToInt(fmt.Sprint(v))
 	}
+}
+
+// textToInt stops at the limits of an integer, where floatToInt wraps around.
+func textToInt(text string) int64 {
+	number, isInt := numericPrefix(text)
+	if isInt {
+		// Out of range, ParseInt returns the nearest limit.
+		n, _ := strconv.ParseInt(number, 10, 64)
+		return n
+	}
+	f, _ := strconv.ParseFloat(number, 64)
+	switch {
+	case math.IsInf(f, 0):
+		return 0
+	case f >= math.MaxInt64:
+		return math.MaxInt64
+	case f <= math.MinInt64:
+		return math.MinInt64
+	}
+	return int64(f)
 }
 
 func floatToInt(value float64) int64 {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return 0
 	}
-	return int64(value)
+	if value >= math.MinInt64 && value < math.MaxInt64 {
+		return int64(value)
+	}
+	wrapped := math.Mod(value, 1<<64)
+	if wrapped < 0 {
+		wrapped += 1 << 64
+	}
+	return int64(uint64(wrapped))
 }
 
 func argToFloat(arg any) float64 {
@@ -465,19 +520,24 @@ func argToFloat(arg any) float64 {
 		}
 		return 0
 	case string:
-		num, _ := numericPrefix(v)
-		return num
+		return textToFloat(v)
 	case []byte:
-		num, _ := numericPrefix(string(v))
-		return num
+		return textToFloat(string(v))
 	default:
-		num, _ := numericPrefix(fmt.Sprint(v))
-		return num
+		return textToFloat(fmt.Sprint(v))
 	}
 }
 
-// numericPrefix extracts the leading number of a string like PHP (float)"12abc".
-func numericPrefix(text string) (float64, bool) {
+func textToFloat(text string) float64 {
+	number, _ := numericPrefix(text)
+	// Out of range, ParseFloat returns an infinity, as PHP does.
+	f, _ := strconv.ParseFloat(number, 64)
+	return f
+}
+
+// numericPrefix returns the number at the start of a string, as PHP reads
+// "12abc", and whether it is an integer.
+func numericPrefix(text string) (string, bool) {
 	trimmed := strings.TrimLeft(text, " \t\n\r\x0B\x0C")
 	end := 0
 	isInt := true
@@ -504,7 +564,7 @@ func numericPrefix(text string) (float64, bool) {
 		}
 	}
 	if intDigits+fracDigits == 0 {
-		return 0, true
+		return "0", true
 	}
 
 	if end < len(trimmed) && (trimmed[end] == 'e' || trimmed[end] == 'E') {
@@ -521,9 +581,5 @@ func numericPrefix(text string) (float64, bool) {
 		}
 	}
 
-	val, err := strconv.ParseFloat(trimmed[:end], 64)
-	if err != nil {
-		return 0, isInt
-	}
-	return val, isInt
+	return trimmed[:end], isInt
 }

@@ -3,9 +3,11 @@ package gettext
 import (
 	"bytes"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/text/encoding"
 )
 
 // ParseError is a syntax error in a PO file.
@@ -23,9 +25,10 @@ func ParsePO(data []byte) (*File, error) {
 	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
 		return nil, &ParseError{1, "the file starts with a byte order mark, which gettext does not accept"}
 	}
+	var enc encoding.Encoding
 	if charset := fileCharset(data); charset != "" {
-		enc, err := charsetEncoding(charset)
-		if err != nil {
+		var err error
+		if enc, err = charsetEncoding(charset); err != nil {
 			return nil, err
 		}
 		if enc != nil {
@@ -35,7 +38,7 @@ func ParsePO(data []byte) (*File, error) {
 		}
 	}
 
-	p := &poParser{file: &File{}, seen: map[string]int{}}
+	p := &poParser{file: &File{}, enc: enc, seen: map[string]int{}, listed: map[string]bool{}}
 	text := string(data)
 	for number := 1; text != ""; number++ {
 		var line string
@@ -75,12 +78,14 @@ const (
 
 type poParser struct {
 	file   *File
+	enc    encoding.Encoding // the charset of the file, nil for UTF-8
 	line   int
 	domain string
 	seen   map[string]int
 
-	entry   *Entry // the entry being read
-	pending Entry  // comments that belong to the next entry
+	entry   *Entry          // the entry being read
+	pending Entry           // comments that belong to the next entry
+	listed  map[string]bool // its flags and references, to skip repeated ones
 
 	field     poField
 	parts     []string // the pieces of the string being read
@@ -138,10 +143,16 @@ func (p *poParser) comment(line string) error {
 	case strings.HasPrefix(line, "#."):
 		p.pending.ExtractedComments = append(p.pending.ExtractedComments, strings.TrimPrefix(line[2:], " "))
 	case strings.HasPrefix(line, "#:"):
-		p.pending.References = append(p.pending.References, splitReferences(line[2:])...)
+		for _, reference := range splitReferences(line[2:]) {
+			if key := "#:" + reference; !p.listed[key] {
+				p.listed[key] = true
+				p.pending.References = append(p.pending.References, reference)
+			}
+		}
 	case strings.HasPrefix(line, "#,"), strings.HasPrefix(line, "#="):
 		for _, flag := range splitFlags(line[2:]) {
-			if !slices.Contains(p.pending.Flags, flag) {
+			if key := "#," + flag; !p.listed[key] {
+				p.listed[key] = true
 				p.pending.Flags = append(p.pending.Flags, flag)
 			}
 		}
@@ -298,14 +309,31 @@ func (p *poParser) endPrevious() error {
 		return p.fail("syntax error")
 	}
 	value := strings.Join(p.previousParts, "")
+	if err := p.checkText(value); err != nil {
+		return err
+	}
 	*p.previous = &value
 	p.previous, p.previousParts = nil, nil
 	return nil
 }
 
+// checkText refuses what the GNU tools refuse in a string.
+func (p *poParser) checkText(value string) error {
+	if !utf8.ValidString(value) {
+		return p.fail("invalid multibyte sequence")
+	}
+	if strings.Contains(value, "\x04") {
+		return p.fail("context separator <EOT> within string")
+	}
+	return nil
+}
+
 // store puts the string just read into the current entry.
-func (p *poParser) store() {
+func (p *poParser) store() error {
 	value := strings.Join(p.parts, "")
+	if err := p.checkText(value); err != nil {
+		return err
+	}
 	switch p.field {
 	case fieldContext:
 		p.entry.Context = value
@@ -319,6 +347,7 @@ func (p *poParser) store() {
 		p.domain = value
 	}
 	p.field, p.parts = fieldNone, nil
+	return nil
 }
 
 func (p *poParser) keyword(keyword string, index int, obsolete bool) error {
@@ -329,7 +358,9 @@ func (p *poParser) keyword(keyword string, index int, obsolete bool) error {
 		return p.fail("missing string before %q", keyword)
 	}
 	if p.field != fieldNone {
-		p.store()
+		if err := p.store(); err != nil {
+			return err
+		}
 	}
 	switch keyword {
 	case "domain":
@@ -418,6 +449,7 @@ func (p *poParser) takeComments() {
 	e.Flags = append(e.Flags, c.Flags...)
 	e.PreviousContext, e.PreviousID, e.PreviousIDPlural = c.PreviousContext, c.PreviousID, c.PreviousIDPlural
 	p.pending, p.previousStage = Entry{}, previousNone
+	p.listed = map[string]bool{}
 }
 
 // finish completes the current entry.
@@ -426,7 +458,9 @@ func (p *poParser) finish() error {
 		return p.fail("unexpected end of entry")
 	}
 	if p.field != fieldNone {
-		p.store()
+		if err := p.store(); err != nil {
+			return err
+		}
 	}
 	e := p.entry
 	if e == nil {
@@ -452,8 +486,21 @@ func (p *poParser) finish() error {
 // quoted reads a string in C syntax and returns it with the rest of the line.
 func (p *poParser) quoted(line string) (string, string, error) {
 	var out strings.Builder
+	// Octal and hexadecimal escapes are bytes in the charset of the file, which
+	// the rest of the line no longer is.
+	var escaped []byte
 	for i := 1; i < len(line); i++ {
 		c := line[i]
+		if len(escaped) > 0 && (c != '\\' || i+1 < len(line) && !strings.ContainsRune("01234567x", rune(line[i+1]))) {
+			if p.enc != nil {
+				var err error
+				if escaped, err = p.enc.NewDecoder().Bytes(escaped); err != nil {
+					return "", "", p.fail("invalid multibyte sequence")
+				}
+			}
+			out.Write(escaped)
+			escaped = nil
+		}
 		if c == '"' {
 			// As in the GNU tools, a zero byte ends the piece.
 			value, _, _ := strings.Cut(out.String(), "\x00")
@@ -490,7 +537,7 @@ func (p *poParser) quoted(line string) (string, string, error) {
 				i++
 			}
 			i--
-			out.WriteByte(byte(value))
+			escaped = append(escaped, byte(value))
 		case 'x':
 			value, digits := 0, 0
 			for i+1 < len(line) {
@@ -505,7 +552,7 @@ func (p *poParser) quoted(line string) (string, string, error) {
 			if digits == 0 {
 				return "", "", p.fail("invalid control sequence")
 			}
-			out.WriteByte(byte(value))
+			escaped = append(escaped, byte(value))
 		default:
 			return "", "", p.fail("invalid control sequence")
 		}
