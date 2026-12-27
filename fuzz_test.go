@@ -49,8 +49,8 @@ func FuzzRoundTrip(f *testing.F) {
 	f.Add("context", "id", "translation\n", "note")
 	f.Add("", strings.Repeat("long words ", 20), "漢字\t\"quoted\" \\ "+strings.Repeat("x", 100), "")
 	f.Fuzz(func(t *testing.T, context, id, str, comment string) {
-		// A PO file is text: valid UTF-8 without zero bytes, and a comment
-		// is one line.
+		// A PO file is text: valid UTF-8 without zero bytes or the separator
+		// of contexts, and a comment is one line.
 		for _, s := range []string{context, id, str, comment} {
 			if !validText(s) {
 				return
@@ -86,4 +86,4 @@ func FuzzPluralRule(f *testing.F) {
 	})
 }
 
-func validText(s string) bool { return utf8.ValidString(s) && !strings.ContainsRune(s, 0) }
+func validText(s string) bool { return utf8.ValidString(s) && !strings.ContainsAny(s, "\x00\x04") }

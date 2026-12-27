@@ -169,6 +169,30 @@ func TestParseMOBothByteOrdersAndDropsEmptyValues(t *testing.T) {
 	}
 }
 
+// A small file must not claim a lot of memory by pointing many entries at the
+// same long text.
+func TestParseMOHostile(t *testing.T) {
+	const entries, length = 2000, 20000
+	var data []byte
+	word := func(values ...uint32) {
+		for _, v := range values {
+			data = binary.LittleEndian.AppendUint32(data, v)
+		}
+	}
+	const text = 28 + 16*entries
+	word(0x950412de, 0, entries, 28, 28+8*entries, 0, 0)
+	for i := range uint32(entries) {
+		word(i+1, text)
+	}
+	for range entries {
+		word(length, text)
+	}
+	data = append(data, bytes.Repeat([]byte("x"), length)...)
+	if _, ok := ParseMO(data); ok {
+		t.Error("the file was accepted")
+	}
+}
+
 // Unlike GNU gettext, a result past the declared forms selects the last one.
 func TestPluralPastDeclaredForms(t *testing.T) {
 	c := ParsePO([]byte("msgid \"\"\nmsgstr \"Plural-Forms: nplurals=2; plural=n;\\n\"\n\n" +

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- `ParsePO` reads octal and hexadecimal escapes in the charset of the file, and
+  rejects strings with invalid UTF-8 or a context separator, as msgcat does.
+- `ParsePO` keeps a repeated `#:` reference once, and no longer takes quadratic
+  time for many flags.
+- `php.ParseMO` refuses files that claim far more text than they contain.
+- `php.Vsprintf` follows PHP for large integers in strings, infinities, `%5%`,
+  `%.f`, `+` with unsigned numbers and rounding in `%g`. A width or precision
+  that is too large gives `ErrNumberTooLarge` instead of exhausting the memory.
+- `php.MakeReplacements` gives an exact name precedence over its `:Name` and
+  `:NAME` forms, as Laravel does.
+- `php.ParseLangFile` reads `\x41`, `\101`, `\u{e9}`, `\e`, `\v` and `\f` in
+  double quoted strings.
+
 ## 0.3.0
 
 The main package now has the behaviour of GNU gettext 1.0.

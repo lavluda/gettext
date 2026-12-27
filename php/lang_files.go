@@ -1,9 +1,11 @@
 package php
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -114,26 +116,20 @@ func MakeReplacements(line string, replace map[string]string) string {
 		return line
 	}
 
-	type pair struct {
-		from string
-		to   string
+	// As in Laravel, a later form replaces an equal earlier one: ":N" of the
+	// name "n" is the upper case value, and an exact name always wins.
+	forms := make(map[string]string, len(replace)*3)
+	names := slices.Sorted(maps.Keys(replace))
+	for _, rawName := range names {
+		name, value := strings.TrimPrefix(rawName, ":"), replace[rawName]
+		forms[":"+ucfirst(name)] = ucfirst(value)
+		forms[":"+strings.ToUpper(name)] = strings.ToUpper(value)
 	}
-	pairs := make([]pair, 0, len(replace)*3)
-	for rawName, value := range replace {
-		name := strings.TrimPrefix(rawName, ":")
-		pairs = append(pairs,
-			pair{from: ":" + ucfirst(name), to: ucfirst(value)},
-			pair{from: ":" + strings.ToUpper(name), to: strings.ToUpper(value)},
-			pair{from: ":" + name, to: value},
-		)
+	for _, rawName := range names {
+		forms[":"+strings.TrimPrefix(rawName, ":")] = replace[rawName]
 	}
-	// Longest placeholder wins; tie-break deterministically.
-	slices.SortStableFunc(pairs, func(a, b pair) int {
-		if len(a.from) != len(b.from) {
-			return len(b.from) - len(a.from)
-		}
-		return strings.Compare(a.from, b.from)
-	})
+	// Longest placeholder wins.
+	placeholders := slices.SortedFunc(maps.Keys(forms), func(a, b string) int { return len(b) - len(a) })
 
 	var out strings.Builder
 	out.Grow(len(line))
@@ -141,10 +137,10 @@ func MakeReplacements(line string, replace map[string]string) string {
 
 scan:
 	for len(rest) > 0 {
-		for _, p := range pairs {
-			if strings.HasPrefix(rest, p.from) {
-				out.WriteString(p.to)
-				rest = rest[len(p.from):]
+		for _, placeholder := range placeholders {
+			if strings.HasPrefix(rest, placeholder) {
+				out.WriteString(forms[placeholder])
+				rest = rest[len(placeholder):]
 				continue scan
 			}
 		}
@@ -264,7 +260,20 @@ func readPHPString(runes []rune, start int) (string, int) {
 				sb.WriteByte('\r')
 			case quote == '"' && escaped == '$':
 				sb.WriteByte('$')
+			case quote == '"' && escaped == 'e':
+				sb.WriteByte(0x1B)
+			case quote == '"' && escaped == 'v':
+				sb.WriteByte('\v')
+			case quote == '"' && escaped == 'f':
+				sb.WriteByte('\f')
 			default:
+				if quote == '"' {
+					if text, size := numericEscape(runes[i+1:]); size > 0 {
+						sb.WriteString(text)
+						i += 1 + size
+						continue
+					}
+				}
 				sb.WriteByte('\\')
 				sb.WriteRune(escaped)
 			}
@@ -275,6 +284,41 @@ func readPHPString(runes []rune, start int) (string, int) {
 		}
 	}
 	return sb.String(), i + 1
+}
+
+// numericEscape reads the \101, \x41 or \u{e9} escape of a double quoted
+// string, after its backslash. The size is 0 when there is none.
+func numericEscape(runes []rune) (string, int) {
+	digits := func(from, limit, base int) (int64, int) {
+		end := from
+		for end < len(runes) && end-from < limit && runes[end] < utf8.RuneSelf {
+			if _, err := strconv.ParseUint(string(runes[end]), base, 8); err != nil {
+				break
+			}
+			end++
+		}
+		n, err := strconv.ParseInt(string(runes[from:end]), base, 32)
+		if err != nil {
+			return 0, from
+		}
+		return n, end
+	}
+	switch {
+	case runes[0] == 'x':
+		if n, end := digits(1, 2, 16); end > 1 {
+			return string([]byte{byte(n)}), end
+		}
+	case runes[0] == 'u' && len(runes) > 1 && runes[1] == '{':
+		n, end := digits(2, 8, 16)
+		if end > 2 && end < len(runes) && runes[end] == '}' && n <= unicode.MaxRune {
+			return string(rune(n)), end + 1
+		}
+	default:
+		if n, end := digits(0, 3, 8); end > 0 {
+			return string([]byte{byte(n)}), end
+		}
+	}
+	return "", 0
 }
 
 // ParseLangFile parses both CodeIgniter ($lang['k'] = 'v';) and Laravel (return ['k' => 'v'];)

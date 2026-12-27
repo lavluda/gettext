@@ -24,7 +24,38 @@ func TestParseLangFileBothShapes(t *testing.T) {
 	}
 }
 
+func TestParseLangFileDoubleQuotedEscapes(t *testing.T) {
+	for text, want := range map[string]string{
+		`x\u{e9}y\u{1F600}`: "xéy😀",
+		`\x41\x4\xZ`:        "A\x04\\xZ",
+		`\101\60\0`:         "A0\x00",
+		`\e\v\f\q\u00e9`:    "\x1b\v\f\\q\\u00e9",
+		`\xc3\xa9`:          "é",
+	} {
+		if got := ParseLangFile(`<?php return ["a" => "` + text + `"];`)["a"]; got != want {
+			t.Errorf("%s: got %q, want %q", text, got, want)
+		}
+	}
+	if got := ParseLangFile(`<?php return ['a' => '\x41'];`)["a"]; got != `\x41` {
+		t.Errorf("single quotes: got %q", got)
+	}
+}
+
 func TestMakeReplacementsFollowLaravel(t *testing.T) {
+	for _, test := range []struct {
+		line    string
+		replace map[string]string
+		want    string
+	}{
+		{":n :N", map[string]string{"n": "foo"}, "foo FOO"},
+		{":Name :NAME", map[string]string{"Name": "ann"}, "ann ANN"},
+		{":URL", map[string]string{"URL": "http://x"}, "http://x"},
+		{":name :Name", map[string]string{"name": "ann", "Name": "bob"}, "ann bob"},
+	} {
+		if got := MakeReplacements(test.line, test.replace); got != test.want {
+			t.Errorf("%s with %v: got %q, want %q", test.line, test.replace, got, test.want)
+		}
+	}
 	if got := MakeReplacements("Hi :name, :Name, :NAME, :names", map[string]string{"name": "ann"}); got != "Hi ann, Ann, ANN, anns" {
 		t.Fatalf("got %q", got)
 	}

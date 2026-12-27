@@ -3,6 +3,7 @@ package gettext
 import (
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 )
@@ -144,6 +145,23 @@ func TestBundle(t *testing.T) {
 	if err == nil || tr.Gettext("yes") != "ja" {
 		t.Errorf("a broken catalog: err = %v, yes = %q", err, tr.Gettext("yes"))
 	}
+}
+
+// The race detector checks this.
+func TestBundleConcurrentUse(t *testing.T) {
+	b := NewBundle(fstest.MapFS{"pl/LC_MESSAGES/app.po": {Data: []byte(polish)}})
+	var group sync.WaitGroup
+	for range 8 {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			tr, err := b.Translator("app", "pl_PL", "de")
+			if got := tr.NGettext("%d file", "%d files", 3); err != nil || got != "%d pliki" {
+				t.Errorf("got %q, %v", got, err)
+			}
+		}()
+	}
+	group.Wait()
 }
 
 // The order is that of the GNU runtime library.

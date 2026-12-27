@@ -74,7 +74,9 @@ err = file.WriteMO(out)  // the bytes of msgfmt
 - The charsets EUC-TW, JOHAB, VISCII, GEORGIAN-PS, KOI8-T and BIG5-HKSCS are not
   supported.
 - Written files are always UTF-8.
-- Flags that msgcat does not know are kept, where msgcat 1.0 drops them.
+- Flags that msgcat does not know, obsolete entries without a translation and
+  `fuzzy` on an untranslated entry are kept, where msgcat 1.0 drops them.
+- A backslash at the end of a line does not continue a string on the next line.
 - For a file without any translation, `WriteMO` writes an empty catalog, where
   msgfmt writes no file.
 - `LanguagesFromEnv` follows Linux. GNU gettext on macOS also reads the system

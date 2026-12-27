@@ -2,8 +2,10 @@ package gettext
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The expectations are those of msgcat 1.0.
@@ -17,6 +19,7 @@ var accepted = map[string]string{
 	"comment after msgstr":       "msgid \"a\"\nmsgstr \"b\" # note\nmsgid \"c\"\nmsgstr \"d\"\n",
 	"empty context":              "msgid \"a\"\nmsgstr \"b\"\n\nmsgctxt \"\"\nmsgid \"a\"\nmsgstr \"c\"\n",
 	"empty msgid_plural":         "msgid \"a\"\nmsgid_plural \"\"\nmsgstr[0] \"b\"\n",
+	"escaped UTF-8":              "msgid \"a\"\nmsgstr \"\\303\"\n\"\\xA9\"\n",
 	"previous msgid":             "#| msgid \"\"\n#| \"xy\"\nmsgid \"a\"\nmsgstr \"b\"\n",
 	"previous of all three":      "#| msgctxt \"c\"\n#| msgid \"x\"\n#| msgid_plural \"y\"\nmsgid \"a\"\nmsgstr \"b\"\n",
 	"obsolete with comment":      "#~ # inner\n#~ msgid \"a\"\n#~ msgstr \"b\"\n",
@@ -36,6 +39,11 @@ var rejected = map[string]string{
 	"duplicate of an obsolete entry":  "#~ msgid \"a\"\n#~ msgstr \"b\"\nmsgid \"a\"\nmsgstr \"c\"\n",
 	"two obsolete entries":            "#~ msgid \"a\"\n#~ msgstr \"b\"\n#~ msgid \"a\"\n#~ msgstr \"c\"\n",
 	"unknown escape":                  "msgid \"a\"\nmsgstr \"\\q\"\n",
+	"invalid UTF-8":                   "msgid \"a\"\nmsgstr \"\xe9 b\"\n",
+	"invalid UTF-8 by an escape":      "msgid \"a\"\nmsgstr \"\\351 b\"\n",
+	"context separator in msgid":      "msgid \"a\\004b\"\nmsgstr \"c\"\n",
+	"context separator in msgstr":     "msgid \"a\"\nmsgstr \"b\\004c\"\n",
+	"context separator in previous":   "#| msgid \"a\\004b\"\nmsgid \"a\"\nmsgstr \"b\"\n",
 	"open string":                     "msgid \"a\"\nmsgstr \"b\n",
 	"bare word":                       "msgid a\nmsgstr \"b\"\n",
 	"plural index from 1":             "msgid \"a\"\nmsgid_plural \"as\"\nmsgstr[1] \"b\"\n",
@@ -94,6 +102,42 @@ func TestCharsetComesFromTheHeader(t *testing.T) {
 		if got := file.Entry("a").Str[0]; !strings.HasSuffix(got, " é") {
 			t.Errorf("got %q", got)
 		}
+	}
+}
+
+// An escape names a byte in the charset of the file, not in UTF-8.
+func TestEscapesUseTheCharset(t *testing.T) {
+	for charset, test := range map[string]struct{ text, want string }{
+		"ISO-8859-1": {`caf\351 \xe9`, "café é"},
+		"EUC-JP":     {`\244\242\xa4\xa2n`, "ああn"},
+		"UTF-8":      {`caf\303\251`, "café"},
+	} {
+		file := parsePO(t, "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset="+charset+"\\n\"\n\n"+
+			"msgid \"a\"\nmsgstr \""+test.text+"\"\n")
+		if got := file.Entry("a").Str[0]; got != test.want {
+			t.Errorf("%s: got %q, want %q", charset, got, test.want)
+		}
+	}
+}
+
+func TestRepeatedReferencesAndFlags(t *testing.T) {
+	file := parsePO(t, "#: a.c:1 b.c a.c:1\n#: b.c\n#, fuzzy, c-format\n#, fuzzy\nmsgid \"a\"\nmsgstr \"b\"\n\n"+
+		"#: a.c:1\n#, fuzzy\nmsgid \"c\"\nmsgstr \"d\"\n")
+	const want = "#: a.c:1 b.c\n#, fuzzy, c-format\nmsgid \"a\"\nmsgstr \"b\"\n\n" +
+		"#: a.c:1\n#, fuzzy\nmsgid \"c\"\nmsgstr \"d\"\n"
+	sameText(t, writePO(t, file), []byte(want))
+}
+
+// Many different flags must not take quadratic time.
+func TestManyFlags(t *testing.T) {
+	var flags strings.Builder
+	for i := range 150_000 {
+		fmt.Fprintf(&flags, "%06d,", i)
+	}
+	start := time.Now()
+	parsePO(t, "#, "+flags.String()+"\nmsgid \"a\"\nmsgstr \"b\"\n")
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("took %v", took)
 	}
 }
 
