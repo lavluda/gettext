@@ -8,13 +8,22 @@ import (
 	"strings"
 )
 
-// Errors of Vsprintf, one for each way PHP's vsprintf refuses its input.
+// A short format must not exhaust the memory, so widths and the output are
+// limited, where PHP relies on its memory limit.
+const (
+	maxWidth  = 1 << 20 // also for the precision
+	maxOutput = 1 << 24 // in bytes
+)
+
+// Errors of Vsprintf. All but ErrOutputTooLarge are ways PHP's vsprintf refuses
+// its input, though PHP allows larger numbers than ErrNumberTooLarge does.
 var (
 	ErrMissingArguments   = errors.New("missing format arguments")
 	ErrUnknownSpecifier   = errors.New("unknown format specifier")
 	ErrTruncated          = errors.New("missing format specifier at end of string")
 	ErrZeroArgumentNumber = errors.New("argument number specifier must be greater than zero")
-	ErrNumberTooLarge     = errors.New("width and precision must be between 0 and 2147483647")
+	ErrNumberTooLarge     = errors.New("width and precision must be between 0 and 1048576")
+	ErrOutputTooLarge     = errors.New("output is larger than 16 MiB")
 )
 
 // Vsprintf implements PHP vsprintf.
@@ -93,7 +102,7 @@ func Vsprintf(format string, args ...any) (string, error) {
 		}
 		if i > widthStart {
 			width, err := strconv.ParseInt(string(runes[widthStart:i]), 10, 32)
-			if err != nil {
+			if err != nil || width > maxWidth {
 				return "", ErrNumberTooLarge
 			}
 			spec.width = int(width)
@@ -109,7 +118,7 @@ func Vsprintf(format string, args ...any) (string, error) {
 			// Without digits, the default precision is used.
 			if i > precStart {
 				precision, err := strconv.ParseInt(string(runes[precStart:i]), 10, 32)
-				if err != nil {
+				if err != nil || precision > maxWidth {
 					return "", ErrNumberTooLarge
 				}
 				spec.hasPrecision = true
@@ -142,6 +151,9 @@ func Vsprintf(format string, args ...any) (string, error) {
 
 		if err := spec.render(specifier, args[idx], &out); err != nil {
 			return "", err
+		}
+		if out.Len() > maxOutput {
+			return "", ErrOutputTooLarge
 		}
 	}
 

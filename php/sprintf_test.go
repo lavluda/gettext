@@ -122,7 +122,7 @@ func TestVsprintfEdgeCasesLikePHP(t *testing.T) {
 }
 
 func TestVsprintfErrorsMatchPHP(t *testing.T) {
-	for _, format := range []string{"%99999999999999999999d", "%2147483648d", "%.2147483648f"} {
+	for _, format := range []string{"%99999999999999999999d", "%2147483648d", "%.2147483648f", "%1048577d", "%.1048577s"} {
 		if _, err := Vsprintf(format, 1); !errors.Is(err, ErrNumberTooLarge) {
 			t.Errorf("%s: %v", format, err)
 		}
@@ -143,5 +143,19 @@ func TestVsprintfErrorsMatchPHP(t *testing.T) {
 	}
 	if _, err := Vsprintf("%0$s", "a"); !errors.Is(err, ErrZeroArgumentNumber) {
 		t.Fatalf("expected ErrZeroArgumentNumber, got %v", err)
+	}
+}
+
+func TestVsprintfLimitsOutput(t *testing.T) {
+	if got := mustVsprintf(t, "%1048576d", 1); len(got) != 1<<20 {
+		t.Errorf("largest width gave %d bytes", len(got))
+	}
+	for _, format := range []string{
+		strings.Repeat("%1$1048576d", 17),
+		strings.Repeat("%1$'\U0001F6001048576d", 5), // four bytes of padding per column
+	} {
+		if got, err := Vsprintf(format, 1); !errors.Is(err, ErrOutputTooLarge) {
+			t.Errorf("%.20s...: %d bytes, %v", format, len(got), err)
+		}
 	}
 }

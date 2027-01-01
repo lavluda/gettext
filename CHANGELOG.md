@@ -9,7 +9,8 @@
 - `php.ParseMO` refuses files that claim far more text than they contain.
 - `php.Vsprintf` follows PHP for large integers in strings, infinities, `%5%`,
   `%.f`, `+` with unsigned numbers and rounding in `%g`. A width or precision
-  that is too large gives `ErrNumberTooLarge` instead of exhausting the memory.
+  above 1048576 gives `ErrNumberTooLarge`, and an output above 16 MiB gives
+  `ErrOutputTooLarge`, instead of exhausting the memory.
 - `php.MakeReplacements` gives an exact name precedence over its `:Name` and
   `:NAME` forms, as Laravel does.
 - `php.ParseLangFile` reads `\x41`, `\101`, `\u{e9}`, `\e`, `\v` and `\f` in
