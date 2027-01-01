@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - `ParsePO` reads octal and hexadecimal escapes in the charset of the file, and
   rejects strings with invalid UTF-8 or a context separator, as msgcat does.
