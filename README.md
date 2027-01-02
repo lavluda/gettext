@@ -19,7 +19,7 @@ Read, write and use `.po`, `.pot` and `.mo` files with the behaviour of GNU gett
 go get github.com/lavluda/gettext
 ```
 
-Requires Go 1.24 or later.
+Requires Go 1.25 or later.
 
 ## Translate
 

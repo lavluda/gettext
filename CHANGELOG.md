@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Requires Go 1.25 or later, because `golang.org/x/text` v0.41.0 does. The update
+  clears two security warnings. They are in parts of that module that this library
+  does not use.
+
 ## 0.4.0
 
 - `ParsePO` reads octal and hexadecimal escapes in the charset of the file, and
